@@ -13,6 +13,33 @@ SafeMatch is a Next.js MVP backed by a Midnight Compact smart contract. A truste
 | Public GitHub repository | [rajnishd99/Safe-Match](https://github.com/rajnishd99/Safe-Match) |
 | Contract on Midnight preprod | [Open explorer](https://preprod.midnight.network/contract/8e0308828b5f5ce5ec629f75760dfdb25e7d7de06a65835d00c182fb18966fd7) |
 
+## Screenshots
+
+Add screenshots to `docs/screenshots/` using filenames below. GitHub renders this section as a 2×2 gallery.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/landing.png" alt="SafeMatch landing page" width="100%" />
+      <br /><strong>Landing page</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/verification.png" alt="SafeMatch verification flow" width="100%" />
+      <br /><strong>Verification flow</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/deploy.png" alt="SafeMatch contract deployment" width="100%" />
+      <br /><strong>Contract deployment</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/screenshots/issuer.png" alt="SafeMatch issuer flow" width="100%" />
+      <br /><strong>Issuer flow</strong>
+    </td>
+  </tr>
+</table>
+
 ## Live preprod deployment
 
 Current SafeMatch V2 registry address:
