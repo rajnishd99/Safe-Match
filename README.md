@@ -20,22 +20,22 @@ Add screenshots to `docs/screenshots/` using filenames below. GitHub renders thi
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/landing.png" alt="SafeMatch landing page" width="100%" />
+     <img width="1876" height="1005" alt="image" src="https://github.com/user-attachments/assets/215cff4e-478a-44e9-9420-aa94a8a56620" />
       <br /><strong>Landing page</strong>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/verification.png" alt="SafeMatch verification flow" width="100%" />
+      <img width="1876" height="1005" alt="image" src="https://github.com/user-attachments/assets/16280ad4-be85-4da3-b5e8-77b2bbb95d89" />
       <br /><strong>Verification flow</strong>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/deploy.png" alt="SafeMatch contract deployment" width="100%" />
+    <img width="1876" height="1005" alt="image" src="https://github.com/user-attachments/assets/6349f2b4-a0c4-499d-8235-324d1a035420" />
       <br /><strong>Contract deployment</strong>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/issuer.png" alt="SafeMatch issuer flow" width="100%" />
-      <br /><strong>Issuer flow</strong>
+     <img width="1876" height="1005" alt="image" src="https://github.com/user-attachments/assets/adda12ec-614b-414f-9858-549f799dac1a" />
+      <br /><strong>CI</strong>
     </td>
   </tr>
 </table>
