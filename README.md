@@ -189,7 +189,7 @@ If proof is disabled, wallet lacks credential witness state. Run synthetic issue
 
 [![CI](https://github.com/rajnishd99/Safe-Match/actions/workflows/ci.yml/badge.svg)](https://github.com/rajnishd99/Safe-Match/actions/workflows/ci.yml)
 
-GitHub Actions runs dependency installation and ESLint on pushes and pull requests. Contract compilation remains a local/preprod step because CI needs the pinned Compact compiler distribution.
+GitHub Actions runs dependency installation, ESLint, TypeScript checks, Compact `0.31.0` compilation, and proving-asset synchronization on pushes and pull requests.
 
 ## Contributing
 
