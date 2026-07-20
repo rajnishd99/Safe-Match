@@ -173,6 +173,7 @@ public/zk/                 Browser-served proving assets
 | --- | --- |
 | `npm run dev` | Start Next.js development server |
 | `npm run lint` | Run ESLint |
+| `npm run typecheck` | Run TypeScript compiler without emitting files |
 | `npm run build` | Compile contract, sync assets, and build Next.js app |
 | `npm run start` | Serve production build |
 | `npm run contract:compile` | Compile Compact contract |

@@ -7,6 +7,7 @@
     "build": "npm run contract:compile && npm run contract:sync-assets && next build --webpack",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "contract:compile": "bash scripts/compile-contract.sh",
     "contract:sync-assets": "bash scripts/sync-contract-assets.sh"
   },
