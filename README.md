@@ -4,8 +4,8 @@ Privacy-first identity verification UI and Midnight Compact contract. The browse
 
 ## Preprod deploy
 
-Deployed SafeMatch V2 contract: `f74f2eb5148f7c705b467321c52af8929030c3cb7f841bb207ecc36eefb7ae89`  
-[View on Midnight preprod explorer](https://preprod.midnight.network/contract/f74f2eb5148f7c705b467321c52af8929030c3cb7f841bb207ecc36eefb7ae89)
+Current SafeMatch V2 registry: `8e0308828b5f5ce5ec629f75760dfdb25e7d7de06a65835d00c182fb18966fd7`<br />
+[View on Midnight preprod explorer](https://preprod.midnight.network/contract/8e0308828b5f5ce5ec629f75760dfdb25e7d7de06a65835d00c182fb18966fd7)
 
 Prerequisites:
 
@@ -27,7 +27,17 @@ Start the app:
 npm run dev
 ```
 
-Open [http://localhost:3000/deploy](http://localhost:3000/deploy), connect 1AM, then choose **Deploy SafeMatch V2 contract**. Approve the wallet prompts. The deployed contract address appears in the success card.
+Open [http://localhost:3000/deploy](http://localhost:3000/deploy), connect 1AM, then choose **Deploy SafeMatch V2 contract**. Approve the wallet prompts. The deployed contract address is selected for this browser’s proof flow.
+
+Deployment creates a random owner authorization secret and shows it once in the success card. Copy and store it offline before leaving. It is required by an operator to manage trusted issuers; it never appears on-chain.
+
+The home-page wallet and proof flow is also preprod-only. Connect uses the 1AM extension, checks `networkId === "preprod"`, loads `/zk/safematch-v2/`, invokes the selected Compact proof circuit, asks 1AM to prove and balance it, then submits the transaction. It never displays success from a timer or copies a fake proof string.
+
+Proof generation requires a real credential witness state provisioned by an approved issuer (`secretId`, `dob`, `salt`, and `providerId`). If no such state exists, the UI disables proving and explains what is missing; it never claims the user is verified. This repository does not yet include an issuer onboarding service, so a fresh wallet cannot successfully prove until that issuer flow provisions state and matching commitment is on-chain.
+
+For preprod smoke testing, open `/issuer`, paste the owner secret from `.env`, and issue the synthetic credential. Keep the same browser tab, return to `/`, reconnect 1AM, and choose `25–35`. This demo uses generated values only; it is not identity verification.
+
+The registry protects owner and issuer actions with commitments to private authorization secrets. An issuer must register its provider identifier and authorization commitment with the registry owner, then prove knowledge of its provider secret when issuing or revoking a credential. Do not use the preprod demo with real identity documents.
 
 Deployment is browser-only. No funded server-side deployer wallet, deploy script, or local proof server is used. 1AM supplies the proving provider through its extension API.
 

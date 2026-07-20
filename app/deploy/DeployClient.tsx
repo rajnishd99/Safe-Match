@@ -6,7 +6,8 @@ import { setNetworkId } from '@midnight-ntwrk/midnight-js-network-id';
 import { Check, ExternalLink, Fingerprint, LoaderCircle, ShieldCheck, Wallet } from 'lucide-react';
 import { createConnectedSession, detectWallet, PREPROD_NETWORK_ID } from '@/lib/midnight';
 import { deploySafeMatchV2 } from '@/lib/deploy-safematch-v2';
-import { SAFEMATCH_CONTRACT_ADDRESS, SAFEMATCH_EXPLORER_URL } from '@/lib/constants';
+import { SAFEMATCH_CONTRACT_STORAGE_KEY } from '@/lib/constants';
+import { toHex } from '@/lib/midnight';
 import type { ConnectedSession } from '@/lib/midnight';
 
 type DeployStatus = 'idle' | 'connecting' | 'deploying' | 'success';
@@ -32,9 +33,12 @@ async function assertWalletReady(api: ConnectedSession['api']): Promise<void> {
 export default function DeployClient() {
   const [session, setSession] = useState<ConnectedSession | null>(null);
   const [status, setStatus] = useState<DeployStatus>('idle');
-  const [address, setAddress] = useState(SAFEMATCH_CONTRACT_ADDRESS);
+  const [address, setAddress] = useState('');
+  const [ownerSecret, setOwnerSecret] = useState('');
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [secretCopied, setSecretCopied] = useState(false);
   const mountedRef = useRef(true);
 
   useEffect(() => () => { mountedRef.current = false; }, []);
@@ -56,7 +60,9 @@ export default function DeployClient() {
       await assertWalletReady(connectedSession.api);
       const deployment = await deploySafeMatchV2(connectedSession);
       if (mountedRef.current) {
+        window.localStorage.setItem(SAFEMATCH_CONTRACT_STORAGE_KEY, deployment.contractAddress);
         setAddress(deployment.contractAddress);
+        setOwnerSecret(toHex(deployment.ownerSecret));
         setStatus('success');
         setStatusMessage('Deployment submitted through 1AM.');
       }
@@ -72,13 +78,31 @@ export default function DeployClient() {
     }
   }, []);
 
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+    } catch {
+      setError('Could not copy contract address. Copy it manually from the field below.');
+    }
+  };
+
+  const copyOwnerSecret = async () => {
+    try {
+      await navigator.clipboard.writeText(ownerSecret);
+      setSecretCopied(true);
+    } catch {
+      setError('Could not copy owner authorization secret. Copy it manually and store it offline.');
+    }
+  };
+
   return (
     <div className="deploy-card">
       <Link href="/" className="deploy-brand"><span className="deploy-brand-mark"><ShieldCheck size={18} /></span> SafeMatch</Link>
       <div className="deploy-eyebrow"><span /> Browser deployment · Midnight preprod</div>
       <h1>Put SafeMatch on-chain.<br /><em>Keep control in your wallet.</em></h1>
       <p className="deploy-intro">Deploy the new SafeMatch V2 privacy credential registry through the 1AM browser extension. Proof generation, balancing, signing, and submission stay in the wallet flow.</p>
-      <p className="deploy-footnote">Deployed contract: <a href={SAFEMATCH_EXPLORER_URL} target="_blank" rel="noreferrer">{SAFEMATCH_CONTRACT_ADDRESS}</a></p>
+      <p className="deploy-footnote">Deploy creates a new preprod registry and selects it for this browser’s proof flow.</p>
 
       <div className="deploy-promise">
         <div><Fingerprint size={17} /><span>1AM proving provider</span></div>
@@ -106,9 +130,12 @@ export default function DeployClient() {
           <div className="success-icon"><Check size={24} /></div>
           <div><span className="success-label">Contract deployed</span><h2>SafeMatch is live on preprod</h2></div>
           <div className="contract-address"><span>Contract address</span><code>{address}</code></div>
+          <div className="contract-address"><span>Owner authorization secret — save offline</span><code>{ownerSecret}</code></div>
           <div className="success-actions">
-            <button onClick={() => navigator.clipboard?.writeText(address)}>Copy address</button>
-            <a href={SAFEMATCH_EXPLORER_URL} target="_blank" rel="noreferrer">View on explorer <ExternalLink size={13} /></a>
+            <button onClick={copyAddress}>{copied ? 'Copied' : 'Copy address'}</button>
+            <button onClick={copyOwnerSecret}>{secretCopied ? 'Secret copied' : 'Copy owner secret'}</button>
+            <Link href="/">Open proof flow</Link>
+            <a href={`https://preprod.midnight.network/contract/${address}`} target="_blank" rel="noreferrer">View on explorer <ExternalLink size={13} /></a>
           </div>
         </div>
       )}

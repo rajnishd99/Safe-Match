@@ -13,7 +13,7 @@ const ZK_ASSET_PATH = '/zk/safematch-v2/';
 
 export async function deploySafeMatchV2(
   session: ConnectedSession,
-): Promise<{ contractAddress: string; transactionId: string }> {
+): Promise<{ contractAddress: string; transactionId: string; ownerSecret: Uint8Array }> {
   // Contract constructor validates every witness even though deployment does
   // not execute a circuit that reads them.
   const deploymentWitnesses = {
@@ -21,6 +21,8 @@ export async function deploySafeMatchV2(
     dob: (context: any) => [context.privateState, 0n],
     salt: (context: any) => [context.privateState, new Uint8Array(32)],
     providerId: (context: any) => [context.privateState, new Uint8Array(32)],
+    ownerSecret: (context: any) => [context.privateState, context.privateState.ownerSecret],
+    providerSecret: (context: any) => [context.privateState, new Uint8Array(32)],
   };
   const baseContract = CompiledContract.make(CONTRACT_NAME, Contract);
   // Generated contract typings are generic over private-state shape;
@@ -29,6 +31,7 @@ export async function deploySafeMatchV2(
   const withWitnesses = (CompiledContract.withWitnesses as any)(baseContract, deploymentWitnesses);
   const compiledContract = (CompiledContract.withCompiledFileAssets as any)(withWitnesses, ZK_ASSET_PATH);
   const signingKey = sampleSigningKey();
+  const ownerSecret = crypto.getRandomValues(new Uint8Array(32));
 
   const deployTxData = await (createUnprovenDeployTx as any)(
     {
@@ -39,7 +42,7 @@ export async function deploySafeMatchV2(
       compiledContract,
       args: [],
       privateStateId: PRIVATE_STATE_ID,
-      initialPrivateState: {},
+      initialPrivateState: { ownerSecret },
       signingKey,
     },
   );
@@ -56,5 +59,5 @@ export async function deploySafeMatchV2(
     deployTxData.private.signingKey ?? signingKey,
   );
 
-  return { contractAddress, transactionId: String(transactionId) };
+  return { contractAddress, transactionId: String(transactionId), ownerSecret };
 }

@@ -40,6 +40,11 @@ export type ConnectedSession = {
   unshieldedAddress: string;
 };
 
+// Shared across same-tab route changes. Production should replace with
+// encrypted wallet-backed private-state storage.
+const privateStateStore = new Map<string, unknown>();
+const signingKeyStore = new Map<string, unknown>();
+
 export function detectWallet(): Promise<any | null> {
   return new Promise((resolve) => {
     let attempts = 0;
@@ -61,15 +66,13 @@ export function detectWallet(): Promise<any | null> {
 
 function createPrivateStateProvider() {
   let scope = '';
-  const stateStore = new Map<string, unknown>();
-  const signingKeyStore = new Map<string, unknown>();
   const key = (id: string) => `${scope}:${id}`;
   return {
     setContractAddress(address: string) { scope = address; },
-    async set(id: string, state: unknown) { stateStore.set(key(id), state); },
-    async get(id: string) { return stateStore.get(key(id)) ?? null; },
-    async remove(id: string) { stateStore.delete(key(id)); },
-    async clear() { stateStore.clear(); },
+    async set(id: string, state: unknown) { privateStateStore.set(key(id), state); },
+    async get(id: string) { return privateStateStore.get(key(id)) ?? null; },
+    async remove(id: string) { privateStateStore.delete(key(id)); },
+    async clear() { for (const storedKey of privateStateStore.keys()) if (storedKey.startsWith(`${scope}:`)) privateStateStore.delete(storedKey); },
     async setSigningKey(address: string, signingKey: unknown) { signingKeyStore.set(address, signingKey); },
     async getSigningKey(address: string) { return signingKeyStore.get(address) ?? null; },
     async removeSigningKey(address: string) { signingKeyStore.delete(address); },

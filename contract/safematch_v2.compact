@@ -4,8 +4,8 @@
 // Goal: user proves "age in range" and/or "verified real person" to an app
 // without revealing date of birth, name, document, or any raw identity data.
 //
-// Structured as full CRUD per entity (Owner, Providers, Credentials, Nullifiers)
-// plus read-only query circuits, so no schema/behavior changes are needed later.
+// Deliberately narrow MVP: issuer management, credential issue/revoke, and proofs.
+// Smaller circuit set keeps preprod deployment within block resource limits.
 
 pragma language_version 0.23;
 
@@ -15,11 +15,14 @@ import CompactStandardLibrary;
 // Public ledger state (visible on-chain)
 // ============================================================
 
-// Contract owner, allowed to manage providers / transfer ownership.
+// Hash commitment to owner authorization secret. Secret never reaches ledger.
 export ledger owner: Bytes<32>;
 
 // Providers allowed to issue commitments.
 export ledger trustedProviders: Set<Bytes<32>>;
+
+// Hash commitments that authorize each provider to issue/revoke credentials.
+export ledger providerAuthorizations: Set<Bytes<32>>;
 
 // Commitments issued by trusted providers.
 // commitment = hash(secretId, dob, salt, providerId)
@@ -37,6 +40,8 @@ witness secretId(): Bytes<32>;      // user's private identity secret
 witness dob(): Uint<32>;            // date of birth as YYYYMMDD
 witness salt(): Bytes<32>;          // random salt chosen at issuance
 witness providerId(): Bytes<32>;    // provider that issued the credential
+witness ownerSecret(): Bytes<32>;   // held only by registry operator
+witness providerSecret(): Bytes<32>; // held only by credential issuer
 
 // ============================================================
 // Internal helpers
@@ -52,67 +57,53 @@ circuit nullifierFor(appId: Bytes<32>): Bytes<32> {
   return persistentHash<Vector<2, Bytes<32>>>([secretId(), appId]);
 }
 
-// ============================================================
-// OWNER — Create / Read / Update
-// ============================================================
-
-// Create: set the owner once at deployment.
-export circuit initOwner(ownerKey: Bytes<32>): [] {
-  assert(owner == default<Bytes<32>>, "owner already set");
-  owner = disclose(ownerKey);
+circuit ownerAuthorization(): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([
+    pad(32, "safematch:owner:v1"), ownerSecret()
+  ]);
 }
 
-// Read: get current owner.
-export circuit getOwner(): Bytes<32> {
-  return owner;
+circuit providerAuthorization(providerKey: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([
+    pad(32, "safematch:provider:v1"), providerKey, providerSecret()
+  ]);
 }
 
-// Update: transfer ownership to a new key.
-export circuit transferOwnership(newOwner: Bytes<32>, callerKey: Bytes<32>): [] {
-  assert(callerKey == owner, "only owner may transfer ownership");
-  assert(newOwner != default<Bytes<32>>, "new owner cannot be empty");
-  owner = disclose(newOwner);
+circuit assertOwner(): [] {
+  assert(owner == ownerAuthorization(), "only registry owner may perform this action");
+}
+
+circuit assertProvider(providerKey: Bytes<32>): [] {
+  assert(trustedProviders.member(disclose(providerKey)), "provider not trusted");
+  assert(providerAuthorizations.member(disclose(providerAuthorization(providerKey))), "provider authorization failed");
+}
+
+constructor() {
+  owner = disclose(ownerAuthorization());
 }
 
 // ============================================================
-// PROVIDERS — Create / Read / Update / Delete
+// PROVIDERS — register / remove
 // ============================================================
 
 // Create: owner adds a trusted credential-issuing provider.
-export circuit addProvider(providerKey: Bytes<32>, callerKey: Bytes<32>): [] {
-  assert(callerKey == owner, "only owner may add providers");
+export circuit addProvider(providerKey: Bytes<32>, authorization: Bytes<32>): [] {
+  assertOwner();
   assert(!trustedProviders.member(disclose(providerKey)), "provider already trusted");
+  assert(authorization != default<Bytes<32>>, "provider authorization cannot be empty");
   trustedProviders.insert(disclose(providerKey));
+  providerAuthorizations.insert(disclose(authorization));
 }
 
-// Read: check if a given provider key is currently trusted.
-export circuit isProviderTrusted(providerKey: Bytes<32>): Boolean {
-  return trustedProviders.member(disclose(providerKey));
-}
-
-// Update: rotate a provider's key (e.g. key compromise) —
-// removes old key and inserts new key in a single call.
-export circuit rotateProvider(
-  oldProviderKey: Bytes<32>,
-  newProviderKey: Bytes<32>,
-  callerKey: Bytes<32>
-): [] {
-  assert(callerKey == owner, "only owner may rotate providers");
-  assert(trustedProviders.member(disclose(oldProviderKey)), "old provider not trusted");
-  assert(!trustedProviders.member(disclose(newProviderKey)), "new provider already trusted");
-  trustedProviders.remove(disclose(oldProviderKey));
-  trustedProviders.insert(disclose(newProviderKey));
-}
-
-// Delete: owner removes a trusted provider (e.g. decommissioned).
-export circuit removeProvider(providerKey: Bytes<32>, callerKey: Bytes<32>): [] {
-  assert(callerKey == owner, "only owner may remove providers");
+// Owner removes a trusted provider (e.g. decommissioned).
+export circuit removeProvider(providerKey: Bytes<32>): [] {
+  assertOwner();
   assert(trustedProviders.member(disclose(providerKey)), "provider not found");
   trustedProviders.remove(disclose(providerKey));
 }
 
 // ============================================================
-// CREDENTIALS (commitments) — Create / Read / Update / Delete
+// CREDENTIALS (commitments) — issue / revoke
 // ============================================================
 
 // Create: provider issues a new credential commitment after
@@ -121,54 +112,19 @@ export circuit issueCredential(
   commitment: Bytes<32>,
   providerKey: Bytes<32>
 ): [] {
-  assert(trustedProviders.member(disclose(providerKey)), "provider not trusted");
+  assertProvider(providerKey);
   assert(!issuedCommitments.member(disclose(commitment)), "commitment already issued");
   issuedCommitments.insert(disclose(commitment));
 }
 
-// Read: check whether a commitment is currently issued/valid.
-export circuit isCredentialIssued(commitment: Bytes<32>): Boolean {
-  return issuedCommitments.member(disclose(commitment));
-}
-
-// Update: reissue a credential — replaces an old commitment with a new
-// one for the same user (e.g. re-verification, refreshed salt), atomically.
-export circuit reissueCredential(
-  oldCommitment: Bytes<32>,
-  newCommitment: Bytes<32>,
-  providerKey: Bytes<32>
-): [] {
-  assert(trustedProviders.member(disclose(providerKey)), "provider not trusted");
-  assert(issuedCommitments.member(disclose(oldCommitment)), "old commitment not found");
-  assert(!issuedCommitments.member(disclose(newCommitment)), "new commitment already issued");
-  issuedCommitments.remove(disclose(oldCommitment));
-  issuedCommitments.insert(disclose(newCommitment));
-}
-
-// Delete: provider revokes a credential (e.g. fraud discovered later).
+// Provider revokes a credential (e.g. fraud discovered later).
 export circuit revokeCredential(
   commitment: Bytes<32>,
   providerKey: Bytes<32>
 ): [] {
-  assert(trustedProviders.member(disclose(providerKey)), "provider not trusted");
+  assertProvider(providerKey);
   assert(issuedCommitments.member(disclose(commitment)), "commitment not found");
   issuedCommitments.remove(disclose(commitment));
-}
-
-// ============================================================
-// NULLIFIERS — Create / Read (no update or delete: immutable once used)
-// ============================================================
-
-// Read: check whether a given app+credential combination was already used.
-export circuit isNullifierUsed(nullifier: Bytes<32>): Boolean {
-  return usedNullifiers.member(disclose(nullifier));
-}
-
-// Read: derive and check in one call whether the caller's credential
-// has already been used on a given app, without revealing secretId.
-export circuit isAlreadyUsedOnApp(appId: Bytes<32>): Boolean {
-  const nullifier = disclose(nullifierFor(appId));
-  return usedNullifiers.member(nullifier);
 }
 
 // Note: nullifiers are created only as a side effect of the proof

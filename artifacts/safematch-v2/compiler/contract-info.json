@@ -4,62 +4,6 @@
   "runtime-version": "0.16.0",
   "circuits": [
     {
-      "name": "initOwner",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-        {
-          "name": "ownerKey",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
-      ],
-      "result-type": {
-        "type-name": "Tuple",
-        "types": [
-        ]
-      }
-    },
-    {
-      "name": "getOwner",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-      ],
-      "result-type": {
-        "type-name": "Bytes",
-        "length": 32
-      }
-    },
-    {
-      "name": "transferOwnership",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-        {
-          "name": "newOwner",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        },
-        {
-          "name": "callerKey",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
-      ],
-      "result-type": {
-        "type-name": "Tuple",
-        "types": [
-        ]
-      }
-    },
-    {
       "name": "addProvider",
       "pure": false,
       "proof": true,
@@ -72,57 +16,7 @@
           }
         },
         {
-          "name": "callerKey",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
-      ],
-      "result-type": {
-        "type-name": "Tuple",
-        "types": [
-        ]
-      }
-    },
-    {
-      "name": "isProviderTrusted",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-        {
-          "name": "providerKey",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
-      ],
-      "result-type": {
-        "type-name": "Boolean"
-      }
-    },
-    {
-      "name": "rotateProvider",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-        {
-          "name": "oldProviderKey",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        },
-        {
-          "name": "newProviderKey",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        },
-        {
-          "name": "callerKey",
+          "name": "authorization",
           "type": {
             "type-name": "Bytes",
             "length": 32
@@ -146,13 +40,6 @@
             "type-name": "Bytes",
             "length": 32
           }
-        },
-        {
-          "name": "callerKey",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
         }
       ],
       "result-type": {
@@ -168,56 +55,6 @@
       "arguments": [
         {
           "name": "commitment",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        },
-        {
-          "name": "providerKey",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
-      ],
-      "result-type": {
-        "type-name": "Tuple",
-        "types": [
-        ]
-      }
-    },
-    {
-      "name": "isCredentialIssued",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-        {
-          "name": "commitment",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
-      ],
-      "result-type": {
-        "type-name": "Boolean"
-      }
-    },
-    {
-      "name": "reissueCredential",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-        {
-          "name": "oldCommitment",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        },
-        {
-          "name": "newCommitment",
           "type": {
             "type-name": "Bytes",
             "length": 32
@@ -261,40 +98,6 @@
         "type-name": "Tuple",
         "types": [
         ]
-      }
-    },
-    {
-      "name": "isNullifierUsed",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-        {
-          "name": "nullifier",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
-      ],
-      "result-type": {
-        "type-name": "Boolean"
-      }
-    },
-    {
-      "name": "isAlreadyUsedOnApp",
-      "pure": false,
-      "proof": true,
-      "arguments": [
-        {
-          "name": "appId",
-          "type": {
-            "type-name": "Bytes",
-            "length": 32
-          }
-        }
-      ],
-      "result-type": {
-        "type-name": "Boolean"
       }
     },
     {
@@ -433,6 +236,24 @@
         "type-name": "Bytes",
         "length": 32
       }
+    },
+    {
+      "name": "ownerSecret",
+      "arguments": [
+      ],
+      "result type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "providerSecret",
+      "arguments": [
+      ],
+      "result type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
     }
   ],
   "contracts": [
@@ -459,7 +280,7 @@
       }
     },
     {
-      "name": "issuedCommitments",
+      "name": "providerAuthorizations",
       "index": 2,
       "exported": true,
       "storage": "Set",
@@ -469,8 +290,18 @@
       }
     },
     {
-      "name": "usedNullifiers",
+      "name": "issuedCommitments",
       "index": 3,
+      "exported": true,
+      "storage": "Set",
+      "type": {
+        "type-name": "Bytes",
+        "length": 32
+      }
+    },
+    {
+      "name": "usedNullifiers",
+      "index": 4,
       "exported": true,
       "storage": "Set",
       "type": {

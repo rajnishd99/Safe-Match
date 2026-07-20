@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
-  Copy,
   Fingerprint,
   KeyRound,
   LockKeyhole,
@@ -17,15 +16,13 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { SAFEMATCH_EXPLORER_URL } from "@/lib/constants";
+import { SAFEMATCH_CONTRACT_ADDRESS, SAFEMATCH_CONTRACT_STORAGE_KEY, isContractAddress } from "@/lib/constants";
+import { createConnectedSession, detectWallet, PREPROD_NETWORK_ID, type ConnectedSession } from "@/lib/midnight";
+import { credentialWitnessLoaded, proveSafeMatch } from "@/lib/prove-safematch-v2";
 
 type ProofMode = "age" | "person" | "both";
 
-const apps = [
-  { name: "Velvet", icon: "V", claim: "Verified person", time: "2 days ago", active: true },
-  { name: "Orbit Social", icon: "O", claim: "Age 25–35", time: "12 days ago", active: true },
-  { name: "Kindred", icon: "K", claim: "Age 21+", time: "1 month ago", active: false },
-];
+type ProofActivity = { claim: string; transactionId: string };
 
 const modes: { id: ProofMode; label: string; short: string }[] = [
   { id: "age", label: "Prove age range", short: "Age range" },
@@ -58,9 +55,31 @@ export default function Home() {
   const [walletState, setWalletState] = useState<"idle" | "connecting" | "connected">("idle");
   const [mode, setMode] = useState<ProofMode>("both");
   const [ageStart, setAgeStart] = useState(25);
-  const [proofState, setProofState] = useState<"idle" | "generating" | "done">("idle");
-  const [progress, setProgress] = useState(0);
-  const [copied, setCopied] = useState(false);
+  const [proofState, setProofState] = useState<"idle" | "generating" | "done" | "error">("idle");
+  const [walletError, setWalletError] = useState("");
+  const [proofError, setProofError] = useState("");
+  const [transactionId, setTransactionId] = useState("");
+  const [session, setSession] = useState<ConnectedSession | null>(null);
+  const [contractAddress, setContractAddress] = useState(SAFEMATCH_CONTRACT_ADDRESS);
+  const [credentialState, setCredentialState] = useState<"idle" | "checking" | "missing" | "ready">("idle");
+  const [activities, setActivities] = useState<ProofActivity[]>([]);
+
+  useEffect(() => {
+    const storedAddress = window.localStorage.getItem(SAFEMATCH_CONTRACT_STORAGE_KEY);
+    if (!storedAddress || !isContractAddress(storedAddress)) return;
+    const timer = window.setTimeout(() => setContractAddress(storedAddress), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!session || credentialState === "ready") return;
+    let cancelled = false;
+    const interval = window.setInterval(async () => {
+      const ready = await credentialWitnessLoaded(session, contractAddress);
+      if (!cancelled && ready) setCredentialState("ready");
+    }, 3000);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, [session, credentialState, contractAddress]);
 
   const claim = useMemo(() => {
     const age = `Age ${ageStart}–${ageStart + 10}`;
@@ -69,41 +88,48 @@ export default function Home() {
     return `${age} · Verified person`;
   }, [ageStart, mode]);
 
-  useEffect(() => {
-    if (proofState !== "generating") return;
-    const started = Date.now();
-    const timer = window.setInterval(() => {
-      const next = Math.min(100, Math.round(((Date.now() - started) / 2300) * 100));
-      setProgress(next);
-      if (next === 100) {
-        window.clearInterval(timer);
-        window.setTimeout(() => setProofState("done"), 250);
-      }
-    }, 60);
-    return () => window.clearInterval(timer);
-  }, [proofState]);
-
-  const connectWallet = () => {
+  const connectWallet = async () => {
     if (walletState === "connected") {
       setWalletState("idle");
+      setSession(null);
       setProofState("idle");
+      setCredentialState("idle");
+      setProofError("");
       return;
     }
     setWalletState("connecting");
-    window.setTimeout(() => setWalletState("connected"), 1500);
+    setWalletError("");
+    try {
+      const wallet = await detectWallet();
+      if (!wallet) throw new Error("1AM wallet not detected. Install extension, then reload.");
+      const api = await wallet.connect(PREPROD_NETWORK_ID);
+      const connectedSession = await createConnectedSession(api, "/zk/safematch-v2/");
+      setCredentialState("checking");
+      const credentialReady = await credentialWitnessLoaded(connectedSession, contractAddress);
+      setSession(connectedSession);
+      setWalletState("connected");
+      setCredentialState(credentialReady ? "ready" : "missing");
+    } catch (error) {
+      setWalletState("idle");
+      setWalletError(error instanceof Error ? error.message : String(error));
+    }
   };
 
-  const generateProof = () => {
-    if (walletState !== "connected" || proofState === "generating") return;
-    setProgress(0);
+  const generateProof = async () => {
+    if (!session || credentialState !== "ready" || proofState === "generating") return;
     setProofState("generating");
-    setCopied(false);
-  };
-
-  const copyProof = async () => {
-    await navigator.clipboard?.writeText(`SafeMatch proof: ${claim}`);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1800);
+    setProofError("");
+    setTransactionId("");
+    try {
+      const circuit = mode === "age" ? "proveAgeInRange" : mode === "person" ? "proveVerifiedPerson" : "proveAgeAndVerified";
+      const txId = await proveSafeMatch(session, contractAddress, circuit, ageStart);
+      setTransactionId(txId);
+      setActivities((current) => [{ claim, transactionId: txId }, ...current]);
+      setProofState("done");
+    } catch (error) {
+      setProofError(error instanceof Error ? error.message : String(error));
+      setProofState("error");
+    }
   };
 
   return (
@@ -113,10 +139,10 @@ export default function Home() {
       <div className="noise" />
 
       <nav className="relative z-20 mx-auto flex max-w-[1200px] items-center justify-between px-5 py-6 md:px-8">
-        <a href="#" className="flex items-center gap-2.5" aria-label="SafeMatch home">
+        <Link href="/" className="flex items-center gap-2.5" aria-label="SafeMatch home">
           <BrandMark small />
           <span className="text-[17px] font-semibold tracking-[-0.03em]">SafeMatch</span>
-        </a>
+        </Link>
         <div className="hidden items-center gap-8 text-sm text-white/55 md:flex">
           <a className="transition-colors hover:text-white" href="#verify">Verify</a>
           <a className="transition-colors hover:text-white" href="#connections">Connections</a>
@@ -126,6 +152,9 @@ export default function Home() {
         </div>
         <Link href="/deploy" className="deploy-nav-link">
           Deploy with 1AM
+        </Link>
+        <Link href="/issuer" className="deploy-nav-link">
+          Issue demo credential
         </Link>
         <button
           onClick={connectWallet}
@@ -163,8 +192,8 @@ export default function Home() {
             <Fingerprint size={77} strokeWidth={1.2} />
             <div className="scan-line" />
           </motion.div>
-          <div className="proof-chip chip-top"><Check size={12} /> Credential valid</div>
-          <div className="proof-chip chip-bottom"><KeyRound size={12} /> Zero data exposed</div>
+          <div className="proof-chip chip-top"><Check size={12} /> Preprod circuit</div>
+          <div className="proof-chip chip-bottom"><KeyRound size={12} /> ZK verifier loaded</div>
         </motion.div>
       </section>
 
@@ -179,15 +208,16 @@ export default function Home() {
             <div className="card-topline"><span>Credential status</span><ShieldCheck size={17} /></div>
             <AnimatePresence mode="wait">
               {walletState === "connected" ? (
-                <motion.div key="verified" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="mt-12">
-                  <motion.div className="verified-seal" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 18 }}><Check size={26} strokeWidth={2.5} /></motion.div>
-                  <h3 className="mt-6 text-3xl font-semibold tracking-[-0.04em]">Verified</h3>
-                  <p className="mt-2 text-sm text-white/42">Your identity credential is active.</p>
-                  <div className="credential-meta">
-                    <div><span>Provider</span><strong>Midnight ID</strong></div>
-                    <div><span>Issued</span><strong>Jul 14, 2026</strong></div>
-                    <div><span>Personal data</span><strong className="safe-text">Not exposed</strong></div>
-                  </div>
+                <motion.div key="connected" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="mt-12">
+                  <motion.div className="verified-seal"><Check size={26} strokeWidth={2.5} /></motion.div>
+                  <h3 className="mt-6 text-3xl font-semibold tracking-[-0.04em]">{credentialState === "ready" ? "Credential ready" : "Wallet connected"}</h3>
+                  <p className="mt-2 text-sm text-white/42">
+                    {credentialState === "checking" && "Checking private credential witness…"}
+                    {credentialState === "ready" && "Credential witness loaded. Proof still checks issuer and commitment on-chain."}
+                    {credentialState === "missing" && "No credential loaded. Complete issuer verification before proving."}
+                  </p>
+                  {credentialState !== "ready" && <button className="inline-link mt-5" onClick={async () => { setCredentialState("checking"); const ready = await credentialWitnessLoaded(session!, contractAddress); setCredentialState(ready ? "ready" : "missing"); }}>Refresh credential status <ArrowRight size={14} /></button>}
+                  <div className="credential-meta"><div><span>Network</span><strong>Midnight preprod</strong></div><div><span>Contract</span><strong>{contractAddress ? `${contractAddress.slice(0, 10)}…` : "Not selected"}</strong></div><div><span>Personal data</span><strong className="safe-text">Not exposed</strong></div></div>
                 </motion.div>
               ) : (
                 <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-16">
@@ -226,12 +256,15 @@ export default function Home() {
               <span className="private-pill"><LockKeyhole size={11} /> Private</span>
             </div>
 
-            <button onClick={generateProof} disabled={walletState !== "connected" || proofState === "generating"} className={`generate-button ${proofState}`}>
-              {proofState === "idle" && <>{walletState === "connected" ? "Generate zero-knowledge proof" : "Connect wallet to generate"}<ArrowRight size={16} /></>}
-              {proofState === "generating" && <><span className="proof-loader"><i /><i /><i /></span> Computing proof · {progress}%</>}
-              {proofState === "done" && <><Check size={17} /> Proof generated</>}
-              {proofState === "generating" && <motion.span className="button-progress" style={{ width: `${progress}%` }} />}
+            <button onClick={generateProof} disabled={walletState !== "connected" || credentialState !== "ready" || proofState === "generating"} className={`generate-button ${proofState}`}>
+              {proofState === "idle" && <>{walletState !== "connected" ? "Connect wallet to generate" : credentialState === "checking" ? "Checking credential…" : credentialState === "missing" ? "Credential required before proving" : "Generate zero-knowledge proof"}<ArrowRight size={16} /></>}
+              {proofState === "generating" && <><span className="proof-loader"><i /><i /><i /></span> Proving with 1AM on preprod…</>}
+              {proofState === "done" && <><Check size={17} /> Proof submitted on-chain</>}
+              {proofState === "error" && <>Proof failed — retry <ArrowRight size={16} /></>}
             </button>
+            {walletError && <p className="mt-4 text-sm text-red-300">{walletError}</p>}
+            {proofError && <p className="mt-4 text-sm text-red-300">{proofError}</p>}
+            {walletState === "connected" && credentialState === "missing" && <p className="mt-4 text-sm text-white/42">A trusted issuer must provision your private credential first. <Link href="/docs" className="text-[#70ddc8] underline underline-offset-4">How it works</Link></p>}
           </div>
         </div>
 
@@ -240,8 +273,8 @@ export default function Home() {
             <motion.div className="result-card" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 12 }} transition={{ type: "spring", stiffness: 180, damping: 22 }}>
               <div className="confetti"><i /><i /><i /><i /><i /><i /></div>
               <div className="result-check"><Check size={18} /></div>
-              <div className="min-w-0 flex-1"><span>Ready to share</span><h3>{claim}</h3><p>No identifying data included · Expires in 10 minutes</p></div>
-              <button onClick={copyProof} className="copy-button">{copied ? <Check size={17} /> : <Copy size={17} />}<span>{copied ? "Copied" : "Copy proof"}</span></button>
+              <div className="min-w-0 flex-1"><span>Confirmed by Midnight preprod</span><h3>{claim}</h3><p>Transaction ID: {transactionId}</p></div>
+              <a className="copy-button" href={`https://preprod.midnight.network/contract/${contractAddress}`} target="_blank" rel="noreferrer">View contract</a>
             </motion.div>
           )}
         </AnimatePresence>
@@ -249,24 +282,26 @@ export default function Home() {
 
       <section id="connections" className="relative z-10 border-t border-white/[0.06] bg-black/15">
         <div className="mx-auto max-w-[1200px] px-5 py-24 md:px-8">
-          <div className="section-heading"><div><span className="section-kicker">Your privacy trail</span><h2>Connected apps</h2></div><p>3 proofs · 2 active</p></div>
+          <div className="section-heading"><div><span className="section-kicker">Your privacy trail</span><h2>On-chain proof activity</h2></div><p>{transactionId ? "1 submitted this session" : "No proof submitted"}</p></div>
           <div className="connections-list mt-8">
-            {apps.map((app, index) => (
-              <motion.div key={app.name} className="connection-row" initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08 }}>
-                <MiniLogo name={app.name} letter={app.icon} />
-                <div className="min-w-0 flex-1"><h3>{app.name}</h3><p>{app.claim} <span>· {app.time}</span></p></div>
-                <div className={`nullifier ${app.active ? "active" : "expired"}`}><span /> Nullifier {app.active ? "active" : "expired"}</div>
+            {activities.length === 0 ? (
+              <div className="empty-activity">No proof submitted in this browser session.</div>
+            ) : activities.map((activity, index) => (
+              <motion.div key={activity.transactionId} className="connection-row" initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.08 }}>
+                <MiniLogo name="Velvet" letter="✓" />
+                <div className="min-w-0 flex-1"><h3>{activity.claim}</h3><p className="truncate">Transaction {activity.transactionId}</p></div>
+                <div className="nullifier active"><span /> Submitted</div>
                 <ChevronDown size={16} className="row-arrow" />
               </motion.div>
             ))}
           </div>
-          <div className="privacy-note"><Fingerprint size={18} /><p><strong>Unlinkable by default.</strong> Each app sees a unique nullifier. Your activity cannot be tracked across services.</p></div>
+          <div className="privacy-note"><Fingerprint size={18} /><p><strong>No local history claimed.</strong> Proof status is accepted only after Midnight preprod returns a transaction ID.</p></div>
         </div>
       </section>
 
       <footer className="relative z-10 mx-auto flex max-w-[1200px] flex-col gap-4 px-5 py-8 text-xs text-white/30 md:flex-row md:items-center md:justify-between md:px-8">
         <div className="flex items-center gap-2"><BrandMark small /><span>SafeMatch</span><span>· Private identity for real connection.</span></div>
-        <div className="flex gap-5"><a href="#">Privacy</a><a href="#">Docs</a><a href={SAFEMATCH_EXPLORER_URL} target="_blank" rel="noreferrer">Midnight contract</a></div>
+        <div className="flex gap-5"><Link href="/privacy">Privacy</Link><Link href="/docs">Docs</Link><a href={`https://preprod.midnight.network/contract/${contractAddress}`} target="_blank" rel="noreferrer">Midnight contract</a></div>
       </footer>
     </main>
   );
