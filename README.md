@@ -12,6 +12,7 @@ SafeMatch is a Next.js MVP backed by a Midnight Compact smart contract. A truste
 | MVP demo video | [Watch on Google Drive](https://drive.google.com/file/d/1RpfrZgKRLzs8_2AHg3c3QMnRCUA4WAbF/view?usp=sharing) |
 | Public GitHub repository | [rajnishd99/Safe-Match](https://github.com/rajnishd99/Safe-Match) |
 | Contract on Midnight preprod | [Open explorer](https://preprod.midnight.network/contract/8e0308828b5f5ce5ec629f75760dfdb25e7d7de06a65835d00c182fb18966fd7) |
+| X Link | https://x.com/0xsafematch |
 
 ## Screenshots
 
